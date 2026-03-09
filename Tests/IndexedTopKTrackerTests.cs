@@ -1,5 +1,4 @@
 ﻿using NUnit.Framework;
-using NUnit.Framework.Legacy;
 using TopKTracker;
 
 namespace TopKTrackerTests
@@ -39,7 +38,7 @@ namespace TopKTrackerTests
             tracker.Add("a");
             tracker.Add("b");
 
-            CollectionAssert.AreEquivalent(new[] { "a", "b" }, tracker.GetTopK());
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["a", "b"]));
         }
 
         [Test]
@@ -51,7 +50,7 @@ namespace TopKTrackerTests
             tracker.Add("b");
             tracker.Add("c");
 
-            CollectionAssert.AreEquivalent(new[] { "a", "b", "c" }, tracker.GetTopK());
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["a", "b", "c"]));
         }
 
         // ─────────────────────────────────────────────
@@ -68,7 +67,7 @@ namespace TopKTrackerTests
             tracker.Add("b"); tracker.Add("b");
             tracker.Add("c");
 
-            CollectionAssert.AreEquivalent(new[] { "a", "b" }, tracker.GetTopK());
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "a"]));
         }
 
         [Test]
@@ -83,7 +82,7 @@ namespace TopKTrackerTests
             // "c" added 3 times → should displace "b"
             tracker.Add("c"); tracker.Add("c"); tracker.Add("c");
 
-            CollectionAssert.AreEquivalent(new[] { "a", "c" }, tracker.GetTopK());
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["a", "c"]));
         }
 
         [Test]
@@ -96,10 +95,10 @@ namespace TopKTrackerTests
             tracker.Add("b"); tracker.Add("b");
             tracker.Add("c"); // "c"=1, lives in maxHeap
 
-            // Boost "c" past "b" → top-2 should become {"a","c"}
+            // Boost "c" past "b" and "a" → top-2 should become {"a","c"}
             tracker.Add("c"); tracker.Add("c"); tracker.Add("c");
 
-            CollectionAssert.AreEquivalent(new[] { "a", "c" }, tracker.GetTopK());
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["a", "c"]));
         }
 
         // ─────────────────────────────────────────────
@@ -119,7 +118,7 @@ namespace TopKTrackerTests
             // Remove one "a" → "a"=2, still beats "c"=1
             tracker.Remove("a");
 
-            CollectionAssert.AreEquivalent(new[] { "a", "b" }, tracker.GetTopK());
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "a"]));
         }
 
         [Test]
@@ -137,7 +136,7 @@ namespace TopKTrackerTests
             tracker.Remove("b");
             tracker.Remove("b");
 
-            CollectionAssert.AreEquivalent(new[] { "a", "c" }, tracker.GetTopK());
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["c", "a"]));
         }
 
         [Test]
@@ -155,7 +154,7 @@ namespace TopKTrackerTests
             tracker.Remove("a");
 
             // top-2 should now be {"b","c"}
-            CollectionAssert.AreEquivalent(new[] { "b", "c" }, tracker.GetTopK());
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "c"]));
         }
 
         // ─────────────────────────────────────────────
@@ -175,7 +174,7 @@ namespace TopKTrackerTests
             // "c" is in maxHeap; removing once shouldn't affect top-2
             tracker.Remove("c");
 
-            CollectionAssert.AreEquivalent(new[] { "a", "b" }, tracker.GetTopK());
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "a"]));
         }
 
         [Test]
@@ -189,7 +188,7 @@ namespace TopKTrackerTests
 
             tracker.Remove("c");
 
-            CollectionAssert.AreEquivalent(new[] { "a", "b" }, tracker.GetTopK());
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "a"]));
         }
 
         // ─────────────────────────────────────────────
@@ -207,7 +206,7 @@ namespace TopKTrackerTests
 
             var result = tracker.GetTopKSortedDesc();
 
-            Assert.That(result, Is.EqualTo(new[] { "a", "b", "c" }));
+            Assert.That(result, Is.EqualTo(["a", "b", "c"]));
         }
 
         [Test]
@@ -221,7 +220,7 @@ namespace TopKTrackerTests
 
             var result = tracker.GetTopKSortedAsc();
 
-            Assert.That(result, Is.EqualTo(new[] { "c", "b", "a" }));
+            Assert.That(result, Is.EqualTo(["c", "b", "a"]));
         }
 
         // ─────────────────────────────────────────────
@@ -237,7 +236,7 @@ namespace TopKTrackerTests
             tracker.Add("b"); tracker.Add("b"); tracker.Add("b");
             tracker.Add("c");
 
-            Assert.That(tracker.GetTopK(), Is.EqualTo(new[] { "b" }));
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b"]));
         }
 
         [Test]
@@ -273,12 +272,12 @@ namespace TopKTrackerTests
             tracker.Remove("a");
             // "a"=1, "b"=2 → top-2 = {"a","b"}
 
-            CollectionAssert.AreEquivalent(new[] { "a", "b" }, tracker.GetTopK());
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["a", "b"]));
 
             tracker.Remove("a");
             // "a" gone → top-1 (of 2 requested) = {"b"}
 
-            CollectionAssert.AreEquivalent(new[] { "b" }, tracker.GetTopK());
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b"]));
         }
     }
 }
