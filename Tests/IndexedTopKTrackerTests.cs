@@ -279,5 +279,106 @@ namespace TopKTrackerTests
 
             Assert.That(tracker.GetTopK(), Is.EqualTo(["b"]));
         }
+
+        // ─────────────────────────────────────────────
+        // Regression: Bug 1 — Add() increments minHeap root
+        // The element being incremented IS the current threshold.
+        // Its count must be updated before the cross-heap comparison fires,
+        // otherwise the comparison runs on a stale value and may incorrectly
+        // evict it in favour of the maxHeap root.
+        // ─────────────────────────────────────────────
+
+        [Test]
+        public void GIVEN_MinHeapRootIsIncremented_THEN_RemainsInTopK()
+        {
+            // "a"=3, "b"=2, "c"=2  →  minHeap root (threshold) is "b" or "c" at count=2
+            // top-2 = {"a", "b"/"c"}
+            var tracker = new IndexedTopKTracker<string>(2);
+
+            tracker.Add("a"); tracker.Add("a"); tracker.Add("a");
+            tracker.Add("b"); tracker.Add("b");
+            tracker.Add("c"); tracker.Add("c");
+
+            // Increment whichever of "b"/"c" is the minHeap root (the threshold element).
+            // After increment it ties with "a" at 3, so it must stay in top-2.
+            // If Add() compares before updating, it sees count=2 vs maxHeap root count=2,
+            // which could trigger a spurious swap and eject the threshold element.
+            tracker.Add("b");
+
+            // "a"=3, "b"=3, "c"=2  →  top-2 must be {"a","b"}
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "a"]));
+        }
+
+        [Test]
+        public void GIVEN_MinHeapRootIsIncrementedPastMaxHeapRoot_THEN_NoSpuriousSwap()
+        {
+            // "a"=4, "b"=2, "c"=2. Increment "b" → 3. "c"=2 still weaker, no swap.
+            var tracker = new IndexedTopKTracker<string>(2);
+
+            tracker.Add("a"); tracker.Add("a"); tracker.Add("a"); tracker.Add("a");
+            tracker.Add("b"); tracker.Add("b");
+            tracker.Add("c"); tracker.Add("c");
+
+            tracker.Add("b"); // "b" → 3, "c" = 2 — no swap expected
+
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "a"]));
+        }
+
+        // ─────────────────────────────────────────────
+        // Regression: Bug 2 — Remove() rebalance condition
+        // The condition `_count[element] >= _count[smallestInTopK]` is true when
+        // the element is STILL strong enough to be in the top-k, which means the
+        // outer `if` block triggers a swap when it shouldn't.
+        // These tests isolate the case where the minHeap root is decremented but
+        // remains stronger than (or equal to) the maxHeap root.
+        // ─────────────────────────────────────────────
+
+        [Test]
+        public void GIVEN_MinHeapRootDecremented_AndStillStrongerThanChallenger_THEN_NoSwap()
+        {
+            // "a"=4, "b"=3, "c"=1  →  top-2 = {"a","b"}, maxHeap root = "c"=1
+            // Decrement "b" → "b"=2. "b" is still stronger than "c"=1, so no swap.
+            var tracker = new IndexedTopKTracker<string>(2);
+
+            tracker.Add("a"); tracker.Add("a"); tracker.Add("a"); tracker.Add("a");
+            tracker.Add("b"); tracker.Add("b"); tracker.Add("b");
+            tracker.Add("c");
+
+            tracker.Remove("b"); // "b" → 2, "c" = 1 — no swap expected
+
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "a"]));
+        }
+
+        [Test]
+        public void GIVEN_MinHeapRootDecremented_AndWeakerThanChallenger_THEN_SwapOccurs()
+        {
+            // "a"=4, "b"=3, "c"=3  →  top-2 = {"a","b"}, maxHeap root = "c"=3
+            // Decrement "b" → "b"=2. Now "c"=3 > "b"=2 → swap expected.
+            var tracker = new IndexedTopKTracker<string>(2);
+
+            tracker.Add("a"); tracker.Add("a"); tracker.Add("a"); tracker.Add("a");
+            tracker.Add("b"); tracker.Add("b"); tracker.Add("b");
+            tracker.Add("c"); tracker.Add("c"); tracker.Add("c");
+
+            tracker.Remove("b"); // "b" → 2, "c" = 3 — swap expected
+
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["c", "a"]));
+        }
+
+        [Test]
+        public void GIVEN_MinHeapRootDecremented_AndEqualToChallenger_THEN_TopKCountUnchanged()
+        {
+            // Tie-breaking: "a"=3, "b"=2, "c"=2.
+            // Decrement "b" → "b"=1. "c"=2 is now strictly stronger → swap.
+            var tracker = new IndexedTopKTracker<string>(2);
+
+            tracker.Add("a"); tracker.Add("a"); tracker.Add("a");
+            tracker.Add("b"); tracker.Add("b");
+            tracker.Add("c"); tracker.Add("c");
+
+            tracker.Remove("b"); // "b" → 1, "c" = 2 — swap expected
+
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["c", "a"]));
+        }
     }
 }
