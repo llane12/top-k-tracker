@@ -71,6 +71,25 @@ namespace TopKTrackerTests
         }
 
         [Test]
+        public void GIVEN_MoreThanKDistinctElements_WHEN_LargestElementOutsideTopKEqualsSmallestInsideTopK_THEN_TopKUnchanged()
+        {
+            var tracker = new IndexedTopKTracker<string>(2);
+
+            // "a"=3, "b"=2, "c"=1, "d" = 1  → top-2 should be {"a","b"}
+            tracker.Add("a"); tracker.Add("a"); tracker.Add("a");
+            tracker.Add("b"); tracker.Add("b");
+            tracker.Add("c");
+            tracker.Add("d");
+
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "a"]), "SETUP");
+
+            // "c" now equals but does not exceed "b", so top k is unchanged
+            tracker.Add("c");
+
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "a"]));
+        }
+
+        [Test]
         public void GIVEN_NewElementBecomesTopK_THEN_WeakestElementEvicted()
         {
             var tracker = new IndexedTopKTracker<string>(2);
@@ -102,6 +121,37 @@ namespace TopKTrackerTests
         }
 
         // ─────────────────────────────────────────────
+        // Add — multiple calls
+        // ─────────────────────────────────────────────
+
+        [Test]
+        public void GIVEN_EstablishedTopKElements_WHEN_AddedElementExceedsSmallestInTopK_THEN_SmallestElementSwappedOut()
+        {
+            var tracker = new IndexedTopKTracker<string>(2);
+
+            // SETUP: "a"=3, "b"=2
+            tracker.Add("a"); tracker.Add("a"); tracker.Add("a");
+            tracker.Add("b"); tracker.Add("b");
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "a"]), "SETUP");
+
+            // WHEN #1: "a"=3, "b"=2, "c"=3
+            tracker.Add("c"); tracker.Add("c"); tracker.Add("c");
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["a", "c"]), "Step 1");
+
+            // WHEN #2: "a"=3, "b"=4, "c"=3
+            tracker.Add("b"); tracker.Add("b");
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["c", "b"]), "Step 2");
+
+            // WHEN #3: "a"=3, "b"=4, "c"=4
+            tracker.Add("c");
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["c", "b"]), "Step 3");
+
+            // WHEN #4: "a"=3, "b"=4, "c"=4, "d"=5
+            tracker.Add("d"); tracker.Add("d"); tracker.Add("d"); tracker.Add("d"); tracker.Add("d");
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "d"]), "Step 4");
+        }
+
+        // ─────────────────────────────────────────────
         // Remove — element in minHeap (top-k)
         // ─────────────────────────────────────────────
 
@@ -126,8 +176,7 @@ namespace TopKTrackerTests
         {
             var tracker = new IndexedTopKTracker<string>(2);
 
-            // "a"=3, "b"=2, "c"=2  → top-2 = {"a","b"} (or {"a","c"} — tie)
-            // Make it unambiguous: "a"=3, "b"=3, "c"=2
+            // "a"=3, "b"=2, "c"=2  → top-2 = {"a","b"}
             tracker.Add("a"); tracker.Add("a"); tracker.Add("a");
             tracker.Add("b"); tracker.Add("b"); tracker.Add("b");
             tracker.Add("c"); tracker.Add("c");
@@ -140,7 +189,24 @@ namespace TopKTrackerTests
         }
 
         [Test]
-        public void GIVEN_TopKElementRemovedToZero_THEN_BestChallengerPromoted()
+        public void GIVEN_KElements_AND_TopKElementRemovedToZero_THEN_RemainingElementBecomesMinHeapRoot()
+        {
+            var tracker = new IndexedTopKTracker<string>(2);
+
+            // "a"=2, "b"=1
+            tracker.Add("a"); tracker.Add("a");
+            tracker.Add("b");
+
+            // Fully remove "a"
+            tracker.Remove("a");
+            tracker.Remove("a");
+
+            // Top-2 should now be just {"b"}
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b"]));
+        }
+
+        [Test]
+        public void GIVEN_MoreThanKElements_AND_TopKElementRemovedToZero_THEN_BestChallengerPromoted()
         {
             var tracker = new IndexedTopKTracker<string>(2);
 
@@ -153,7 +219,7 @@ namespace TopKTrackerTests
             tracker.Remove("a");
             tracker.Remove("a");
 
-            // top-2 should now be {"b","c"}
+            // Top-2 should now be {"b","c"}
             Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "c"]));
         }
 
@@ -224,6 +290,48 @@ namespace TopKTrackerTests
         }
 
         // ─────────────────────────────────────────────
+        // Remove — multiple calls
+        // ─────────────────────────────────────────────
+        
+        [Test]
+        public void GIVEN_EstablishedTopKElements_WHEN_RemovedElementDropsBelowLargestOutsideTopK_THEN_LargestOtherElementSwappedIn()
+        {
+            var tracker = new IndexedTopKTracker<string>(2);
+
+            tracker.Add("a"); tracker.Add("a"); tracker.Add("a"); tracker.Add("a");
+            tracker.Add("b"); tracker.Add("b"); tracker.Add("b");
+            tracker.Add("c"); tracker.Add("c");
+
+            // SETUP: "a"=4, "b"=3, "c"=2
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "a"]), "SETUP");
+
+            // WHEN #1: "a"=4, "b"=1, "c"=2
+            tracker.Remove("b"); tracker.Remove("b");
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["c", "a"]), "Step 1");
+
+            // WHEN #2: "a"=4, "b"=1, "c"=1
+            tracker.Remove("c");
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["c", "a"]), "Step 2");
+
+            // WHEN #3: "a"=4, "b"=1
+            tracker.Remove("c");
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "a"]), "Step 3");
+
+            // WHEN #4: "a"=1, "b"=1
+            tracker.Remove("a"); tracker.Remove("a"); tracker.Remove("a");
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "a"]), "Step 4");
+
+            // WHEN #5: "a"=1
+            tracker.Remove("b");
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["a"]), "Step 5");
+
+            // WHEN #6: empty
+            tracker.Remove("a");
+            Assert.That(tracker.GetTopK(), Is.Empty, "Step 6");
+            Assert.That(tracker.Empty(), Is.True, "Step 6");
+        }
+
+        // ─────────────────────────────────────────────
         // Edge Cases
         // ─────────────────────────────────────────────
 
@@ -261,124 +369,38 @@ namespace TopKTrackerTests
         }
 
         [Test]
-        public void GIVEN_SameElementAddedAndRemovedRepeatedly_THEN_StateConsistent()
+        public void GIVEN_SameElementAddedAndRemovedRepeatedly_THEN_StateCorrect()
         {
             var tracker = new IndexedTopKTracker<string>(2);
 
             tracker.Add("a"); tracker.Add("a"); tracker.Add("a");
             tracker.Add("b"); tracker.Add("b");
 
-            tracker.Remove("a");
-            tracker.Remove("a");
-            // "a"=1, "b"=2 → top-2 = {"a","b"}
+            // "a"=3, "b"=2 → top-2 = {"b","a"}
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "a"]));
 
+            tracker.Remove("a");
+            tracker.Remove("a");
+
+            // "a"=1, "b"=2 → top-2 = {"a","b"}
             Assert.That(tracker.GetTopK(), Is.EqualTo(["a", "b"]));
 
+            tracker.Add("a");
+
+            // "a"=2, "b"=2 → top-2 = {"a","b"} as "a" has not exceeded "b"
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["a", "b"]));
+
+            tracker.Add("a");
+
+            // "a"=3, "b"=2 → top-2 = {"b","a"} as "a" has exceeded "b" so "b" becomes min heap root
+            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "a"]));
+
             tracker.Remove("a");
+            tracker.Remove("a");
+            tracker.Remove("a");
+
             // "a" gone → top-1 (of 2 requested) = {"b"}
-
             Assert.That(tracker.GetTopK(), Is.EqualTo(["b"]));
-        }
-
-        // ─────────────────────────────────────────────
-        // Regression: Bug 1 — Add() increments minHeap root
-        // The element being incremented IS the current threshold.
-        // Its count must be updated before the cross-heap comparison fires,
-        // otherwise the comparison runs on a stale value and may incorrectly
-        // evict it in favour of the maxHeap root.
-        // ─────────────────────────────────────────────
-
-        [Test]
-        public void GIVEN_MinHeapRootIsIncremented_THEN_RemainsInTopK()
-        {
-            // "a"=3, "b"=2, "c"=2  →  minHeap root (threshold) is "b" or "c" at count=2
-            // top-2 = {"a", "b"/"c"}
-            var tracker = new IndexedTopKTracker<string>(2);
-
-            tracker.Add("a"); tracker.Add("a"); tracker.Add("a");
-            tracker.Add("b"); tracker.Add("b");
-            tracker.Add("c"); tracker.Add("c");
-
-            // Increment whichever of "b"/"c" is the minHeap root (the threshold element).
-            // After increment it ties with "a" at 3, so it must stay in top-2.
-            // If Add() compares before updating, it sees count=2 vs maxHeap root count=2,
-            // which could trigger a spurious swap and eject the threshold element.
-            tracker.Add("b");
-
-            // "a"=3, "b"=3, "c"=2  →  top-2 must be {"a","b"}
-            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "a"]));
-        }
-
-        [Test]
-        public void GIVEN_MinHeapRootIsIncrementedPastMaxHeapRoot_THEN_NoSpuriousSwap()
-        {
-            // "a"=4, "b"=2, "c"=2. Increment "b" → 3. "c"=2 still weaker, no swap.
-            var tracker = new IndexedTopKTracker<string>(2);
-
-            tracker.Add("a"); tracker.Add("a"); tracker.Add("a"); tracker.Add("a");
-            tracker.Add("b"); tracker.Add("b");
-            tracker.Add("c"); tracker.Add("c");
-
-            tracker.Add("b"); // "b" → 3, "c" = 2 — no swap expected
-
-            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "a"]));
-        }
-
-        // ─────────────────────────────────────────────
-        // Regression: Bug 2 — Remove() rebalance condition
-        // The condition `_count[element] >= _count[smallestInTopK]` is true when
-        // the element is STILL strong enough to be in the top-k, which means the
-        // outer `if` block triggers a swap when it shouldn't.
-        // These tests isolate the case where the minHeap root is decremented but
-        // remains stronger than (or equal to) the maxHeap root.
-        // ─────────────────────────────────────────────
-
-        [Test]
-        public void GIVEN_MinHeapRootDecremented_AndStillStrongerThanChallenger_THEN_NoSwap()
-        {
-            // "a"=4, "b"=3, "c"=1  →  top-2 = {"a","b"}, maxHeap root = "c"=1
-            // Decrement "b" → "b"=2. "b" is still stronger than "c"=1, so no swap.
-            var tracker = new IndexedTopKTracker<string>(2);
-
-            tracker.Add("a"); tracker.Add("a"); tracker.Add("a"); tracker.Add("a");
-            tracker.Add("b"); tracker.Add("b"); tracker.Add("b");
-            tracker.Add("c");
-
-            tracker.Remove("b"); // "b" → 2, "c" = 1 — no swap expected
-
-            Assert.That(tracker.GetTopK(), Is.EqualTo(["b", "a"]));
-        }
-
-        [Test]
-        public void GIVEN_MinHeapRootDecremented_AndWeakerThanChallenger_THEN_SwapOccurs()
-        {
-            // "a"=4, "b"=3, "c"=3  →  top-2 = {"a","b"}, maxHeap root = "c"=3
-            // Decrement "b" → "b"=2. Now "c"=3 > "b"=2 → swap expected.
-            var tracker = new IndexedTopKTracker<string>(2);
-
-            tracker.Add("a"); tracker.Add("a"); tracker.Add("a"); tracker.Add("a");
-            tracker.Add("b"); tracker.Add("b"); tracker.Add("b");
-            tracker.Add("c"); tracker.Add("c"); tracker.Add("c");
-
-            tracker.Remove("b"); // "b" → 2, "c" = 3 — swap expected
-
-            Assert.That(tracker.GetTopK(), Is.EqualTo(["c", "a"]));
-        }
-
-        [Test]
-        public void GIVEN_MinHeapRootDecremented_AndEqualToChallenger_THEN_TopKCountUnchanged()
-        {
-            // Tie-breaking: "a"=3, "b"=2, "c"=2.
-            // Decrement "b" → "b"=1. "c"=2 is now strictly stronger → swap.
-            var tracker = new IndexedTopKTracker<string>(2);
-
-            tracker.Add("a"); tracker.Add("a"); tracker.Add("a");
-            tracker.Add("b"); tracker.Add("b");
-            tracker.Add("c"); tracker.Add("c");
-
-            tracker.Remove("b"); // "b" → 1, "c" = 2 — swap expected
-
-            Assert.That(tracker.GetTopK(), Is.EqualTo(["c", "a"]));
         }
     }
 }
